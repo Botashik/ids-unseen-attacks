@@ -1,0 +1,14 @@
+# data
+data/*.csv
+data/*.zip
+# python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+venv/
+# models
+*.pt
+*.pth
+# system
+.DS_Store
