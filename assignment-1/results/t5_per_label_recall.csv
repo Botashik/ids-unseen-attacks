@@ -1,0 +1,16 @@
+label,n_test,LogReg,HistGB,MLP_seed44
+BENIGN,279447,0.9868,0.9996,0.9994
+DoS Hulk,25903,0.9706,0.9979,0.9941
+DDoS,19202,0.998,0.9999,0.9997
+DoS GoldenEye,1542,0.7458,0.9994,0.9844
+FTP-Patator,890,0.5506,1.0,0.9944
+DoS slowloris,806,0.8474,0.995,0.9913
+DoS Slowhttptest,784,0.8661,0.9974,0.9936
+SSH-Patator,483,0.0455,1.0,0.9275
+PortScan,278,0.4712,0.9928,0.9928
+Web Attack - Brute Force,220,0.0,0.9682,0.8909
+Bot,210,0.0,0.5619,0.5381
+Web Attack - XSS,98,0.0,0.9286,0.9286
+Infiltration,6,0/6,4/6,2/6
+Web Attack - Sql Injection,3,0/3,2/3,0/3
+Heartbleed,2,0/2,2/2,2/2
