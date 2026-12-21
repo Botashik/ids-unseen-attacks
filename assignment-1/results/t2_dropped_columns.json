@@ -1,0 +1,77 @@
+{
+ "identical_pairs": [
+  [
+   "Bwd PSH Flags",
+   "Bwd URG Flags"
+  ],
+  [
+   "Fwd PSH Flags",
+   "SYN Flag Count"
+  ],
+  [
+   "Fwd URG Flags",
+   "CWE Flag Count"
+  ],
+  [
+   "Fwd Packet Length Mean",
+   "Avg Fwd Segment Size"
+  ],
+  [
+   "Bwd Packet Length Mean",
+   "Avg Bwd Segment Size"
+  ],
+  [
+   "Fwd Header Length",
+   "Fwd Header Length.1"
+  ],
+  [
+   "Bwd PSH Flags",
+   "Fwd Avg Bytes/Bulk"
+  ],
+  [
+   "Bwd PSH Flags",
+   "Fwd Avg Packets/Bulk"
+  ],
+  [
+   "Bwd PSH Flags",
+   "Fwd Avg Bulk Rate"
+  ],
+  [
+   "Bwd PSH Flags",
+   "Bwd Avg Bytes/Bulk"
+  ],
+  [
+   "Bwd PSH Flags",
+   "Bwd Avg Packets/Bulk"
+  ],
+  [
+   "Bwd PSH Flags",
+   "Bwd Avg Bulk Rate"
+  ],
+  [
+   "Total Fwd Packets",
+   "Subflow Fwd Packets"
+  ],
+  [
+   "Total Backward Packets",
+   "Subflow Bwd Packets"
+  ]
+ ],
+ "dropped": [
+  "Avg Bwd Segment Size",
+  "Avg Fwd Segment Size",
+  "Bwd Avg Bulk Rate",
+  "Bwd Avg Bytes/Bulk",
+  "Bwd Avg Packets/Bulk",
+  "Bwd URG Flags",
+  "CWE Flag Count",
+  "Destination Port",
+  "Fwd Avg Bulk Rate",
+  "Fwd Avg Bytes/Bulk",
+  "Fwd Avg Packets/Bulk",
+  "Fwd Header Length.1",
+  "SYN Flag Count",
+  "Subflow Bwd Packets",
+  "Subflow Fwd Packets"
+ ]
+}
