@@ -1,0 +1,11 @@
+Finding,Measured,Conclusion
+Size,"2,830,743 rows, 78 features, 8 files, 15 labels",Large enough to need float32; benign is the majority class.
+Class imbalance,attacks = 19.7% of rows; smallest class Heartbleed = 11 rows,Accuracy is misleading; use PR-AUC; rare classes reported as counts only.
+Exact duplicate rows,"331,200 (11.7%)",A random split would test on rows seen in training -> must deduplicate BEFORE splitting.
+Conflicting duplicates,"719 vectors / 7,144 rows",Identical inputs with different labels: label noise; cannot be learned -> drop.
+NaN / Infinity,"1,358 NaN, 4,376 Inf in 2 columns (Flow Bytes/s, Flow Packets/s)","Inf -> NaN, then impute with a median fitted on train only."
+Negative values,"13 columns, worst Init_Win_bytes_backward (1,441,552 rows)",Impossible by definition (-1 = 'not observed' for window sizes) -> flag + clip at 0.
+Constant columns,"8: Bwd PSH Flags, Bwd URG Flags, Fwd Avg Bytes/Bulk, Fwd Avg Packets/Bulk, Fwd Avg Bulk Rate, Bwd Avg Bytes/Bulk, Bwd Avg Packets/Bulk, Bwd Avg Bulk Rate",Carry no information -> removed (decided on train split only).
+Identical columns,"14 pairs, e.g. Bwd URG Flags == Bwd PSH Flags","Redundant -> keep one of each pair, drop before deduplication."
+Label encoding,3 web-attack labels contain a broken character,Repair to 'Web Attack - ...' so labels are readable and consistent.
+Destination Port,12 attack labels use one port in >=99% of flows,Shortcut feature specific to this testbed -> drop (decided in Task 2).
