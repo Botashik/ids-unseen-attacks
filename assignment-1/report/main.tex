@@ -1,0 +1,468 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+% \shot{A1}{text}: shows figures/A1.png (plus A1b.png, A1c.png if they exist), otherwise a grey placeholder box
+\newcommand{\shot}[2]{\IfFileExists{figures/#1.png}{\includegraphics[width=0.9\linewidth,height=0.36\textheight,keepaspectratio]{figures/#1.png}}{\fbox{\parbox{0.95\linewidth}{\centering\vspace{1.2em}\textcolor{gray}{[upload figures/#1.png: #2]}\vspace{1.2em}}}}\IfFileExists{figures/#1b.png}{\\\includegraphics[width=0.9\linewidth,height=0.36\textheight,keepaspectratio]{figures/#1b.png}}{}\IfFileExists{figures/#1c.png}{\\\includegraphics[width=0.9\linewidth,height=0.36\textheight,keepaspectratio]{figures/#1c.png}}{}}
+
+\begin{document}
+
+\title{How Good Is a Realistic Intrusion Detector on CIC-IDS2017?\\ Leakage-Free Data Preparation and an MLP Baseline Study}
+
+\author{\IEEEauthorblockN{Botakoz Berikkyzy}
+\IEEEauthorblockA{Deep Learning in Cybersecurity, Assignment 1\\
+Astana IT University\\
+Repository: \url{https://github.com/Botashik/ids-unseen-attacks/tree/main/assignment-1}}}
+
+\maketitle
+
+\begin{abstract}
+A seller says its intrusion detection system has 99.9\% accuracy on the CIC-IDS2017 dataset. I checked if this number is real. The data has many problems. About one row in nine is an exact copy. Some rows have two different labels. Some values are broken, some columns are
+repeated, and the port number gives the attack away. I fixed these problems in the right order. Then I made data splits that share no rows. I trained three models: logistic regression, a tree model and a neural
+network. The tree model was the best. Its PR-AUC on the test set is 0.99993, and it gives very few false alarms.
+The neural network was close, but not better. A careless pipeline looks better than my clean one, but only because
+it tests on copied rows. A model that always says benign already has 84.7\% accuracy, so the seller's claim means
+very little.
+\end{abstract}
+
+\section{Introduction}
+Many intrusion detection systems use machine learning. People often test them on public datasets such as
+CIC-IDS2017. On this dataset almost every model gets more than 99\% accuracy. So a high
+accuracy number does not tell us much.
+
+The main problem is data leakage. Leakage means that the model sees test data during training. Then the test score
+is too high and it is not honest. In this dataset, the most common cause is copied rows. If the same row is in the
+training set and in the test set, the model only needs to remember it.
+
+Leakage can also happen in other ways. For example, when the scaler learns from all the data, when we choose
+settings with the test set, or when a feature only works in this one lab.
+
+My goal is an honest result. I did four things. I checked the data for problems. I built clean data splits. I
+compared three models in the same way. Finally, I measured how much a careless pipeline changes the results.
+
+\section{Data}
+I used the official MachineLearningCSV archive. It has eight files, one for each part of the week. Each row is one
+network flow. It has 78 features and one label. I used all the data and did not remove rows to save memory. The
+browser unzipped the archive by itself and deleted the zip file, so I could not check the MD5 checksum. The files
+and row counts match the official description.
+
+The task has two classes. Benign traffic is 0, and every attack is 1. I also kept the original attack name, so I
+can check each attack type later.
+
+Fig.~\ref{fig:days} shows the traffic for each day. Monday has only normal traffic. The dataset authors recorded
+one normal day on purpose. This day is useful because it shows what normal traffic looks
+like. We can use it to count false alarms or to train an anomaly detector. About one flow in five is an attack.
+Some attack types are very rare. Heartbleed has only 11 rows.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/t1_label_per_day.png}
+\caption{Benign and attack flows per capture session (raw data, before cleaning).}
+\label{fig:days}
+\end{figure}
+
+Table~\ref{tab:audit} shows the problems I found. The most dangerous problem is copied rows. About 12\% of all rows
+are exact copies. For some attacks, almost half of the rows are copies. Copies are dangerous because one copy can
+go to training and another copy to test. Then the test checks memory, not detection.
+
+Some rows have the same features but two different labels. Most of them are benign and PortScan. This fits the
+label errors that Engelen and colleagues found. Two columns have empty or infinite values. Some
+columns have negative values, which is not possible for times and sizes. Eight columns never change, and 14
+columns are copies of other columns. Three attack names have a broken character. Most attack types always use the
+same port.
+
+\begin{table}[t]
+\centering
+\caption{Data audit of the raw archive (Task 1).}
+\label{tab:audit}
+\footnotesize
+\begin{tabular}{@{}p{2.0cm}p{2.6cm}p{3.1cm}@{}}
+\toprule
+Finding & Measured & Conclusion \\ \midrule
+Exact duplicates & 331{,}200 rows (11.7\%) & Deduplicate before splitting \\
+Conflicting labels & 719 vectors, 7{,}144 rows & Label noise; drop \\
+NaN / Inf & 1{,}358 / 4{,}376 in 2 cols & Inf$\to$NaN, train-median imputation \\
+Negative values & 13 columns & Flag $-1$ windows, clip at 0 \\
+Constant columns & 8 & Remove (decided on train) \\
+Identical columns & 14 pairs & Keep one of each pair \\
+Label encoding & 3 web-attack labels & Repair to ``Web Attack - \ldots'' \\
+Destination Port & 12/14 attacks on one port & Shortcut feature; drop \\
+Imbalance & 19.7\% attacks & Use PR-AUC, not accuracy \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\section{Method}
+\subsection{Cleaning and clean splits}
+The order of the steps is very important. Table~\ref{tab:settings} lists all settings.
+
+\emph{Step 1: remove columns.} I removed the 14 copied columns and the port column. I removed the port because the
+model would learn the port number instead of the real behaviour. This only works in this lab. Columns must go
+first. When we remove a column, two different rows can become the same. I tested this. When I removed the port
+after removing copies, many new copies appeared.
+
+\emph{Step 2: simple repairs.} I fixed the attack names. I changed infinite values to empty values. I added a flag
+for a missing window size and changed other negative values to zero. These steps do not learn anything from the
+data.
+
+\emph{Step 3: remove copies.} First I removed all rows that have two labels, because I cannot trust them. Then I
+removed the exact copies. About 2.2 million rows are left. Copies must be removed before the split. If we remove
+them later, one copy can still be in training and the other copy in test.
+
+\emph{Step 4: split.} I split the data into 70\% train, 15\% validation and 15\% test. Each split has the same
+share of every attack type. I used a fixed random seed, so the split is always the same.
+
+\emph{Step 5: learn from train only.} Some steps learn numbers from the data. The imputer learns the median, and
+the scaler learns the mean and the spread. The filter for constant columns also learns from data. I fit these
+steps on the training set only. Then I only apply them to validation and test. If they learned from all data, test
+information would leak into training. The log step does not learn anything.
+
+\emph{Step 6: proof.} I made a hash for every row and compared the three splits. No row appears in two splits. I
+also saved a split manifest, so anyone can build the same splits again.
+
+\begin{table}[t]
+\centering
+\caption{Main settings of the pipeline and the models.}
+\label{tab:settings}
+\footnotesize
+\begin{tabular}{@{}p{2.6cm}p{5.2cm}@{}}
+\toprule
+Item & Setting \\ \midrule
+Rows after cleaning & 2{,}199{,}160 \\
+Split & 70 / 15 / 15, stratified, seed 42 \\
+Split sizes & 1{,}539{,}412 / 329{,}874 / 329{,}874 \\
+Overlap between splits & 0 / 0 / 0 \\
+Preprocessing & median imputer, constant filter, log1p, scaler; fit on train \\
+Input features & 64 \\
+Logistic regression & balanced class weight; C tried from 0.001 to 100; chosen C = 10 \\
+Tree model & HistGradientBoosting, 300 iterations; learning rate 0.05, 0.1, 0.2; leaves 15, 63, 255; chosen 0.05 and 63 \\
+Tuning data & 300k-row sample of train; final fit on full train \\
+MLP & 256, 128, 64 hidden units; ReLU; dropout 0.2; 57{,}857 parameters \\
+MLP training & Adam, learning rate 0.001, weight decay 0.00001, batch 2048, up to 40 epochs \\
+Class imbalance & pos\_weight = 5.54 \\
+Early stopping & validation PR-AUC, patience 5 \\
+Seeds & NumPy and scikit-learn 42; PyTorch 42, 43, 44 \\
+Hardware & Apple-silicon MacBook Pro, CPU only \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Models}
+I trained two simple models first. The first one is logistic regression. It is a simple linear model. The second one
+is a tree model, HistGradientBoosting. For both, I tried several settings and chose the best one with validation
+PR-AUC. To save time, I tuned them on a sample of the training set. Then I trained the final models on the full
+training set. All values I tried are in the notebooks, see Fig.~A8 and Fig.~A9.
+
+The third model is a neural network, an MLP. It has three hidden layers, ReLU and dropout. I wrote the training loop
+myself in PyTorch. It uses the Adam optimizer with weight decay. There are many
+more benign rows than attack rows. To fix this, I used pos\_weight in the loss. It makes each attack row count more.
+I set it to the number of benign rows divided by the number of attack rows in the training set, which is about 5.5.
+So both classes have the same total weight. I chose this instead of a weighted sampler, because the model still sees
+every benign row in every epoch. Early stopping checks validation PR-AUC after each epoch. If it does not improve for
+five epochs, training stops and the best model is kept.
+
+\begin{table}[t]
+\centering
+\caption{MLP: three seeds of the final configuration (validation set).}
+\label{tab:mlp}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Seed & Best ep. & Val PR-AUC & Train (s) & ms/10k \\ \midrule
+42 & 27 & 0.99977 & 114 & 4.4 \\
+43 & 31 & 0.99979 & 134 & 4.1 \\
+44 & 39 & 0.99981 & 154 & 4.0 \\ \midrule
+Mean $\pm$ sd & -- & $0.99979 \pm 0.00002$ & $134 \pm 20$ & $4.2$ \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/t4_mlp_curves.png}
+\caption{MLP learning curves for three seeds. Left: training and validation loss (log scale). Right: validation PR-AUC per epoch.}
+\label{fig:curves}
+\end{figure*}
+
+\subsection{How I tested the models}
+For each model, I chose one threshold on the validation set. I took the threshold with the best F1 score. Then I
+used the same threshold on the test set. I used the test set only once, in one notebook cell. I chose the best model
+with validation results, not test results.
+
+The main metric is PR-AUC. Only 15\% of the flows are attacks. Accuracy is mostly about the many
+benign flows, so it hardly changes when a model misses a rare attack. PR-AUC looks at the attack class. It shows how
+good the alarms are at every level of recall, and it does not need a threshold.
+
+\section{Results}
+Table~\ref{tab:test} shows the test results. The tree model is the best on every quality metric. It also trains
+about four times faster than the MLP. The MLP is close, but it is a little worse, and this gap is bigger than the
+difference between seeds. The MLP also gives more false alarms. Logistic regression is much weaker.
+
+The simple models tell us things that the MLP alone cannot. Logistic regression shows what a straight line can do.
+It finds most DoS attacks, but it misses SSH-Patator, web attacks and Bot, see Table~\ref{tab:perlabel}. So we need
+a non-linear model. The tree model tells us if a neural network is needed at all. Here it is not. Trees work well on
+this kind of data. They do not care about very large values or different scales, and they learn simple rules
+easily, for example a rule about one window size.
+
+Fig.~\ref{fig:curves} shows the learning curves. The validation loss is lower than the training loss, because
+dropout is only used in training. The validation PR-AUC becomes flat after about 30 epochs. One seed was still
+improving a little at the last epoch. Early stopping uses the validation set and never the test set. Choosing the
+epoch is part of training, so the test set must stay unseen.
+
+The three seeds give very similar results, see Table~\ref{tab:mlp}. But the differences between seeds are not zero.
+They are tiny, much smaller than the gap between the MLP and the tree model. Still, we need several seeds to compare models. A very small difference between two models is not a real improvement.
+
+Fig.~\ref{fig:pr} shows the precision-recall curves on the test set. The tree model and the MLP keep a very high
+precision until a very high recall. Logistic regression loses precision much earlier.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/t5_pr_curves.png}
+\caption{Test precision-recall curves (zoomed to $[0.85,1]$). The dots mark the operating points at the thresholds chosen on validation.}
+\label{fig:pr}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Test set results (evaluated once). MLP: mean $\pm$ sd over 3 seeds. Times: training on the full train set; inference per 10{,}000 flows.}
+\label{tab:test}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Metric & LogReg & HistGB & MLP \\ \midrule
+PR-AUC & 0.97644 & \textbf{0.99993} & $0.99977 \pm 0.00002$ \\
+F1 & 0.93455 & \textbf{0.99713} & $0.99443 \pm 0.00029$ \\
+Precision & 0.92802 & \textbf{0.99774} & $0.99625 \pm 0.00060$ \\
+Recall & 0.94116 & \textbf{0.99653} & $0.99262 \pm 0.00014$ \\
+FPR & 1.317\% & \textbf{0.041\%} & $0.067 \pm 0.011$\% \\
+ROC-AUC & 0.99570 & \textbf{0.99999} & $0.99995 \pm 0.000004$ \\
+Accuracy & 0.97985 & \textbf{0.99912} & $0.99830 \pm 0.00009$ \\
+Training time (s) & \textbf{15.7} & 31.5 & $134 \pm 20$ \\
+Inference (ms/10k) & \textbf{0.2} & 47.5 & 4.2 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/t5_confusion_best.png}
+\caption{Test confusion matrix of HistGradientBoosting (threshold 0.470, chosen on validation).}
+\label{fig:cm}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Test recall per label (BENIGN row: specificity). Labels with fewer than 30 test flows are shown as detected/total.}
+\label{tab:perlabel}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrccc@{}}
+\toprule
+Label & $n_{test}$ & LogReg & HistGB & MLP (s44) \\ \midrule
+BENIGN & 279{,}447 & 0.987 & 1.000 & 0.999 \\
+DoS Hulk & 25{,}903 & 0.971 & 0.998 & 0.994 \\
+DDoS & 19{,}202 & 0.998 & 1.000 & 1.000 \\
+DoS GoldenEye & 1{,}542 & 0.746 & 0.999 & 0.984 \\
+FTP-Patator & 890 & 0.551 & 1.000 & 0.994 \\
+DoS slowloris & 806 & 0.847 & 0.995 & 0.991 \\
+DoS Slowhttptest & 784 & 0.866 & 0.997 & 0.994 \\
+SSH-Patator & 483 & 0.046 & 1.000 & 0.928 \\
+PortScan & 278 & 0.471 & 0.993 & 0.993 \\
+Web Brute Force & 220 & 0.000 & 0.968 & 0.891 \\
+Bot & 210 & 0.000 & 0.562 & 0.538 \\
+Web XSS & 98 & 0.000 & 0.929 & 0.929 \\
+Infiltration & 6 & 0/6 & 4/6 & 2/6 \\
+Web SQL Injection & 3 & 0/3 & 2/3 & 0/3 \\
+Heartbleed & 2 & 0/2 & 2/2 & 2/2 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Errors.} Fig.~\ref{fig:cm} shows the confusion matrix of the tree model. It misses 175 attacks and gives 114
+false alarms on almost 330 thousand test flows. Most misses are Bot. The model finds only about half of the Bot
+flows. I looked at 10 missed attacks and 10 false alarms in notebook 05. Many missed Bot flows are very small and
+short, and they carry no data. Some benign flows from Friday look exactly the same. So the model cannot tell them
+apart. Maybe some bot traffic was labelled as benign by mistake. The missed DoS Hulk flows are
+also tiny and look like normal flows. Most false alarms are long benign flows with no data. They look like slow DoS
+attacks. In short, the model makes mistakes on flows that carry almost no information. Three attack types have
+only a few test flows, so I do not draw conclusions about them.
+
+\emph{False alarms in a real SOC.} Imagine a security team that sees one million normal flows per day. With the
+tree model, it gets about 400 false alarms per day. With the MLP, it gets about 670. With logistic regression, it
+gets about 13 thousand. The tree model is the best choice. It is fast enough for real-time use. The MLP predicts
+faster, but it trains longer and finds fewer attacks, so it is not worth it here.
+
+\emph{The seller's claim.} On my clean test set, a model that always says benign already gets 84.7\% accuracy. My
+best model gets 99.9\% accuracy, but it still misses almost half of the Bot attacks. So accuracy hides the rare
+attacks. The claim of 99.9\% accuracy means little. The seller should also give PR-AUC, recall for each attack,
+the false alarm rate, and explain how the data was cleaned and split.
+
+\section{Leakage Experiment}
+I also built a careless pipeline on purpose. Many papers do it this way. It keeps all columns and all copied rows.
+The scaler learns from all the data. Then it splits the raw rows at random. I trained the same tree model on it.
+
+In this careless split, 13.9\% of the test rows have an exact copy in the training set. For attack rows, it is even
+more. Table~\ref{tab:leak} compares the careless and the clean pipeline.
+
+\begin{table}[t]
+\centering
+\caption{Naive (leaky) vs clean pipeline, HistGB, test set. The second column is a naive pipeline using the clean column set (no port).}
+\label{tab:leak}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Metric & Naive (78 cols) & Naive (no port) & Clean \\ \midrule
+Test rows with copy in train & 13.9\% & 24.5\% & 0\% \\
+PR-AUC & 0.99989 & 0.99759 & 0.99993 \\
+Recall & \textbf{0.99908} & 0.99780 & 0.99653 \\
+Miss rate (1$-$recall) & \textbf{0.092\%} & 0.220\% & 0.347\% \\
+F1 & \textbf{0.99821} & 0.99681 & 0.99713 \\
+Precision & 0.99735 & 0.99582 & 0.99774 \\
+FPR & 0.065\% & 0.103\% & 0.041\% \\
+Accuracy & \textbf{0.99930} & 0.99874 & 0.99912 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+Recall changes the most. The careless pipeline misses about four times fewer attacks than the clean one. This also
+makes its F1 and accuracy higher. But this is because of memory, not better detection. On test rows that have a
+copy in training, recall is almost perfect. The careless test set is also easier, because it has many PortScan
+copies that the port number gives away. PR-AUC hardly changes, because both pipelines are already near the top.
+
+I also tried a second careless version without the port column. It also shows a higher recall than the clean
+pipeline, again because of copies. But its PR-AUC and false alarm rate are worse. Both versions show the same thing.
+The careless numbers come from copies and from the port shortcut. So they must not be reported as results.
+
+A reviewer can find this problem in another paper. Warning signs are almost perfect scores, no removal of copies
+before the split, and a scaler fitted on all the data. A reviewer can also ask for the split manifest and check
+the test rows against the training rows with hashes.
+
+\section{Discussion and Limitations}
+My results are only valid inside CIC-IDS2017. Train and test come from the same week, the same network and the same
+attack tools. So the model may not work well on another network or on new attacks. A split by day or by attack type
+would be harder and more realistic.
+
+I removed rows with two labels, but some wrong labels are still in the data. The Bot errors
+suggest this. After removing the port, only a small part of PortScan is left. Some attack types have very few test
+flows, so I cannot measure them well. I used only one rule for the threshold. A real security team might use a
+fixed limit for false alarms instead. I did not tune the MLP settings, so a tuned MLP might be a little better. All
+times come from one laptop and will be different on other computers.
+
+\section{Conclusion}
+On CIC-IDS2017, clean data preparation matters more than the choice of model. The data has many copies, wrong
+labels, broken values, repeated columns and a port shortcut. I removed them in the right order and proved that the
+splits share no rows. After that, the tree model was the best, with a test PR-AUC of 0.99993 and very few false
+alarms. The MLP was close, and logistic regression was much weaker. A careless pipeline looks better, but only
+because of copied rows. So the seller's 99.9\% accuracy claim should not be trusted without PR-AUC, recall for each
+attack, the false alarm rate and a clean test method.
+
+
+
+\onecolumn
+\appendices
+\section{Evidence (screenshots)}
+Each screenshot shows the code cell, its output and the execution counter. The notebooks are in the repository.
+
+\par\noindent\begin{minipage}{\linewidth}\centering
+\raggedright\noindent\textbf{Task 1.}\par\centering
+\shot{A1}{01\_audit: label distribution per day (crosstab and figure)}\\
+Fig.~A1. Task 1: label distribution per day.
+\end{minipage}\par\vspace{10pt}
+\par\noindent\begin{minipage}{\linewidth}\centering
+\shot{A2}{01\_audit: cell counting exact duplicates and conflicting labels}\\
+Fig.~A2. Task 1: duplicate and conflicting-label counts.
+\end{minipage}\par\vspace{10pt}
+\par\noindent\begin{minipage}{\linewidth}\centering
+\shot{A3}{01\_audit: final audit table}\\
+Fig.~A3. Task 1: audit table.
+\end{minipage}\par\vspace{10pt}
+
+\par\noindent\begin{minipage}{\linewidth}\centering
+\raggedright\noindent\textbf{Task 2.}\par\centering
+\shot{A4}{02\_clean\_split: row counts before and after deduplication}\\
+Fig.~A4. Task 2: row counts before and after deduplication.
+\end{minipage}\par\vspace{10pt}
+\par\noindent\begin{minipage}{\linewidth}\centering
+\shot{A5}{02\_clean\_split: preprocessing pipeline, fit on train, transform on val/test}\\
+Fig.~A5. Task 2: preprocessing fitted on train only.
+\end{minipage}\par\vspace{10pt}
+\par\noindent\begin{minipage}{\linewidth}\centering
+\shot{A6}{02\_clean\_split: overlap check 0 / 0 / 0}\\
+Fig.~A6. Task 2: overlap check between splits.
+\end{minipage}\par\vspace{10pt}
+\par\noindent\begin{minipage}{\linewidth}\centering
+\shot{A7}{02\_clean\_split: split sizes and label counts per split}\\
+Fig.~A7. Task 2: split sizes and label counts.
+\end{minipage}\par\vspace{10pt}
+
+\par\noindent\begin{minipage}{\linewidth}\centering
+\raggedright\noindent\textbf{Task 3.}\par\centering
+\shot{A8}{03\_baselines: logistic regression search loop and table}\\
+Fig.~A8. Task 3: logistic regression validation PR-AUC for every C.
+\end{minipage}\par\vspace{10pt}
+\par\noindent\begin{minipage}{\linewidth}\centering
+\shot{A9}{03\_baselines: HistGB search loop and table}\\
+Fig.~A9. Task 3: HistGB validation PR-AUC for every setting.
+\end{minipage}\par\vspace{10pt}
+
+\par\noindent\begin{minipage}{\linewidth}\centering
+\raggedright\noindent\textbf{Task 4.}\par\centering
+\shot{A10}{04\_mlp: model class}\\
+Fig.~A10. Task 4: MLP class.
+\end{minipage}\par\vspace{10pt}
+\par\noindent\begin{minipage}{\linewidth}\centering
+\shot{A11}{04\_mlp: training loop with early stopping}\\
+Fig.~A11. Task 4: training loop with early stopping.
+\end{minipage}\par\vspace{10pt}
+\par\noindent\begin{minipage}{\linewidth}\centering
+\shot{A12}{04\_mlp: learning curves}\\
+Fig.~A12. Task 4: learning curves.
+\end{minipage}\par\vspace{10pt}
+\par\noindent\begin{minipage}{\linewidth}\centering
+\shot{A13}{04\_mlp: three seeds with mean and std, parameter count and timings}\\
+Fig.~A13. Task 4: seed results, parameters and timings.
+\end{minipage}\par\vspace{10pt}
+
+\par\noindent\begin{minipage}{\linewidth}\centering
+\raggedright\noindent\textbf{Task 5.}\par\centering
+\shot{A14}{05\_evaluation: single test-set evaluation cell and metric table, then PR curves from the same scores}\\
+Fig.~A14. Task 5: test-set evaluation of all models.
+\end{minipage}\par\vspace{10pt}
+\par\noindent\begin{minipage}{\linewidth}\centering
+\shot{A15}{05\_evaluation: confusion matrix}\\
+Fig.~A15. Task 5: confusion matrix of the best model.
+\end{minipage}\par\vspace{10pt}
+\par\noindent\begin{minipage}{\linewidth}\centering
+\shot{A16}{05\_evaluation: recall per attack label with counts}\\
+Fig.~A16. Task 5: per-label recall.
+\end{minipage}\par\vspace{10pt}
+
+\par\noindent\begin{minipage}{\linewidth}\centering
+\raggedright\noindent\textbf{Task 6.}\par\centering
+\shot{A17}{06\_leakage: naive pipeline code}\\
+Fig.~A17. Task 6: naive pipeline.
+\end{minipage}\par\vspace{10pt}
+\par\noindent\begin{minipage}{\linewidth}\centering
+\shot{A18}{06\_leakage: count of test rows with a copy in train}\\
+Fig.~A18. Task 6: copies of test rows in the naive training set.
+\end{minipage}\par\vspace{10pt}
+\par\noindent\begin{minipage}{\linewidth}\centering
+\shot{A19}{06\_leakage: naive vs clean metrics}\\
+Fig.~A19. Task 6: naive vs clean metrics.
+\end{minipage}\par\vspace{10pt}
+
+\section{Contribution Statement and Disclosure}
+\emph{Contribution.} I, Botakoz Berikkyzy, did this assignment alone and am responsible for all parts of the work. Commit
+references: the commit history of the folder \texttt{assignment-1} in the repository, one commit for each task.
+
+\emph{Reused code, data and models.} Dataset: CIC-IDS2017 MachineLearningCSV. Libraries:
+PyTorch, scikit-learn, pandas, NumPy and matplotlib. No pretrained models
+were used. No code was copied from other sources.
+
+\emph{AI tools.} Claude (Anthropic, Claude Opus 5.5) was used to plan the work, write the notebook and helper code,
+run the experiments, and draft the text of this report from the notebook outputs. I re-ran all notebooks, checked
+that every number in the report matches a notebook output, and revised the text. A per-task log is in
+\texttt{AI\_USE\_LOG.md}.
+
+\end{document}
