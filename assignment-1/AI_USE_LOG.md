@@ -6,7 +6,7 @@ Tool used: **Claude (Anthropic), model Claude Opus 5.5**, through claude.ai (Cla
 - Made the plan and guided me step by step.
 - Wrote the code for the notebooks and the helper files, and proposed the data cleaning decisions.
 - Drafted the report text from the notebook results.
-- Prepared defence notes and explained the work to me.
+
 
 **What I did**
 - Downloaded the dataset from the official page.
