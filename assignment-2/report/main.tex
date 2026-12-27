@@ -2,19 +2,19 @@
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
-\usepackage[hmargin=1.9cm,vmargin=1.7cm]{geometry}
+\usepackage[hmargin=1.8cm,top=1.4cm,bottom=1.6cm,footskip=0.7cm]{geometry}
 \usepackage{graphicx,booktabs,float,array,tabularx}
 \usepackage[hidelinks]{hyperref}
 \usepackage{caption}
 \captionsetup{font=small,labelfont=bf,skip=3pt}
-\setlength{\intextsep}{5pt}\setlength{\parskip}{3pt}\setlength{\parindent}{0pt}
+\setlength{\intextsep}{4pt}\setlength{\parskip}{2.5pt}\setlength{\parindent}{0pt}
 \usepackage{titlesec}
 \titleformat{\section}{\normalfont\Large\bfseries}{Part \thesection:}{0.4em}{}
-\titlespacing*{\section}{0pt}{9pt}{3pt}
-\titlespacing*{\subsection}{0pt}{6pt}{2pt}
+\titlespacing*{\section}{0pt}{6pt}{2pt}
+\titlespacing*{\subsection}{0pt}{4pt}{1pt}
 \newcommand{\q}[1]{\par\textbf{#1}\ }
 \newcommand{\shot}[3]{\begin{figure}[H]\centering\includegraphics[width=\linewidth,height=0.84\textheight,keepaspectratio]{figures/shot_#1.png}\caption*{\textbf{A-#2.} #3}\end{figure}}
-\title{\vspace{-1.4cm}Operation Night Shift:\\ CNN for Phishing URLs and LSTM for Log Anomalies}
+\title{\vspace{-1.8cm}Operation Night Shift:\\ CNN for Phishing URLs and LSTM for Log Anomalies}
 \author{Botakoz Berikkyzy\\ \small Deep Learning in Cybersecurity, Assignment 2, Astana IT University\\ \small Code: \url{https://github.com/Botashik/ids-unseen-attacks}, folder \texttt{assignment-2}}
 \date{}
 \begin{document}
@@ -22,30 +22,28 @@
 \vspace{-0.6cm}
 
 \section*{Abstract}
-I built two detectors for a security team. The first is a CNN that reads a URL character by character and finds phishing.
-The second is an LSTM that reads the log events of a storage block and finds anomalies. Both have very high test scores.
-But the URL score is not honest. In this dataset all safe URLs have the same format, and the CNN learned the format.
-When I add one slash to a safe URL, the CNN calls it phishing. All ten of my red-team URLs fooled it.
-The LSTM is better than simple event counts, and it really uses the order of events.
-I recommend the log detector as an alert tool. I do not recommend the URL detector for real mail yet.
+
+I built two models for a security team. The first model is a CNN. It reads a URL and finds phishing. The second model is an LSTM. It reads log events and finds blocks that are not normal.
+
+Both models have very high test scores. But the CNN score is not honest. In this dataset all safe URLs look the same, and the CNN learned this look. If I add one slash to a safe URL, the CNN says it is phishing. All ten red-team URLs fooled the CNN.
+
+The LSTM is better than the simple baseline. It also uses the order of events. I say yes to the log model as an alert tool. I say no to the URL model for real mail now.
 
 \section*{Introduction}
-There are two incidents. In the first, staff get emails with links to fake login pages. In the second, some storage blocks
-in a Hadoop cluster fail and nobody sees it.
 
-I wanted to measure four things. How good is each deep model on data it has not seen? Is it better than a simple baseline?
-What does it really learn? How well will it work on new data?
+There are two problems. First, staff get emails with links to fake login pages. Second, some data blocks in the Hadoop system fail, and nobody sees it.
 
-The label is 1 for phishing or anomaly, and 0 for legitimate or normal. The seed is 42 everywhere. I chose all settings
-and thresholds on validation data. The test data did not change any choice. Appendix A has the screenshots, and I refer to them by step number, such as A-1.3.
+I want to answer four questions. How good are the models on new data? Are they better than a simple baseline? What do they really learn? How will they work in real life?
+
+Label 1 means phishing or anomaly. Label 0 means safe or normal. I used seed 42 everywhere. I chose all settings and thresholds on validation data. The test data did not change any choice. The screenshots are in Appendix A. I refer to them by step number, for example A-1.3.
 
 \section{The phishing wave}
-\subsection{Data and the shortcut}
-The PhiUSIIL dataset \cite{phiusiil} has 235,795 URLs from 220,086 domains. About 43\% are phishing. In the original file
-label 1 means legitimate, so I inverted it.
 
-Table~\ref{tab:classes} compares the two classes. Every legitimate URL starts with \texttt{https://www.} and has no path.
-Phishing URLs have many formats. They are also longer, as Fig.~\ref{fig:len} shows (screenshots A-1.1).
+\subsection{Data and the shortcut}
+
+I used the PhiUSIIL dataset \cite{phiusiil}. It has 235,795 URLs from 220,086 domains. About 43\% of them are phishing. In the original file label 1 means safe. So I changed the labels: now 1 means phishing.
+
+Table~\ref{tab:classes} compares the two classes. Every safe URL starts with \texttt{https://www.} and has no path. Phishing URLs have many different forms. Phishing URLs are also longer. Fig.~\ref{fig:len} shows this (A-1.1).
 
 \begin{table}[H]\centering\small
 \begin{minipage}[t]{0.47\linewidth}\centering
@@ -72,25 +70,24 @@ any of these three & \textbf{99.6\%} & \textbf{99.0\%}\\\bottomrule
 \end{minipage}
 \end{table}
 
-The shortcut is the URL format. Table~\ref{tab:rules} shows that one format rule is almost perfect, and it has no
-false alarms. But this rule says nothing about phishing. A real safe link often has a path, and an attacker can also use
-\texttt{https://www.}
+The shortcut is the form of the URL. Table~\ref{tab:rules} shows a simple rule. The rule says ``phishing'' if a URL has no \texttt{https://}, or no \texttt{www.}, or has a path. This rule is right in 99.6\% of cases. It has no false alarms.
+
+But this rule knows nothing about phishing. In real life many safe links have a path. An attacker can also use \texttt{https://www.}
 
 \begin{figure}[H]\centering
-\begin{minipage}{0.50\linewidth}\centering\includegraphics[width=\linewidth]{figures/p1_length_hist.png}\caption{URL length in the two classes}\label{fig:len}\end{minipage}\hfill
-\begin{minipage}{0.27\linewidth}\centering\includegraphics[width=\linewidth]{figures/p1_cnn_confusion.png}\caption{CNN on the test split}\label{fig:cm}\end{minipage}
+\begin{minipage}{0.44\linewidth}\centering\includegraphics[width=\linewidth]{figures/p1_length_hist.png}\caption{URL length in the two classes}\label{fig:len}\end{minipage}\hfill
+\begin{minipage}{0.23\linewidth}\centering\includegraphics[width=\linewidth]{figures/p1_cnn_confusion.png}\caption{CNN on test}\label{fig:cm}\end{minipage}
 \end{figure}
 
 \subsection{Split and baseline}
-I split the data 70/15/15 with \texttt{GroupShuffleSplit} and the domain as the group. The three splits share 0 domains
-and 0 URLs. One small problem stays. The dataset counts \texttt{www.site.com} and \texttt{site.com} as two domains.
-So 207 sites are in both train and test in these two forms. This is less than 1\% of the test domains.
 
-The baseline is TF-IDF with character n-grams of length 3 to 5, and logistic regression. TF-IDF learned only from train.
-I tried C = 0.1, 1 and 10. The best value on validation was 10 (A-1.2).
+I split the data into three parts: 70\% train, 15\% validation and 15\% test. I used \texttt{GroupShuffleSplit}. All URLs of one domain are in one part. The parts share 0 domains and 0 URLs.
 
-For the format check I removed \texttt{http://}, \texttt{https://}, a leading \texttt{www.} and the last slash. Then I trained the
-baseline again. Table~\ref{tab:format} shows the result. PR-AUC goes down, and false alarms become very common.
+There is one small problem. The dataset sees \texttt{www.site.com} and \texttt{site.com} as two domains. So 207 sites are in both train and test in these two forms. This is less than 1\% of the test domains.
+
+My baseline is TF-IDF with logistic regression. It looks at small pieces of text, from 3 to 5 characters. It learned only from train data. I tried C = 0.1, 1 and 10. C = 10 was the best on validation (A-1.2).
+
+Then I did the format check. I removed \texttt{http://}, \texttt{https://}, \texttt{www.} and the last slash. I trained the baseline again. Table~\ref{tab:format} shows the result. PR-AUC went down from 0.999 to 0.946. When the model finds 95\% of phishing, it also flags 43\% of safe URLs. Before it was almost 0\%.
 
 \begin{table}[H]\centering\small
 \caption{Format check of the baseline on validation}\label{tab:format}
@@ -102,12 +99,12 @@ URL without the format hints & 0.9460 & 42.8\%\\\bottomrule
 \end{table}
 
 \subsection{Character-level CNN}
-The vocabulary has 71 characters from train, plus one number for padding and one for unknown characters.
-The maximum length L is 75, the 95th percentile of the training lengths. Longer URLs are cut and shorter ones are padded with 0.
-The model has an embedding of size 32, 128 filters with kernel size 5, ReLU, global max pooling, dropout 0.3 and one linear layer.
-It has 23,073 trainable parameters. Training stopped after epoch 8, and I kept the best model from epoch 6 (Fig.~\ref{fig:cnn}, A-1.3).
 
-\begin{figure}[H]\centering\includegraphics[width=0.66\linewidth]{figures/p1_cnn_curves.png}
+The CNN reads a URL character by character. The train data has 71 different characters. I added one number for padding and one for unknown characters. The maximum length is L = 75. About 95\% of the train URLs are not longer than this. I cut longer URLs. I add zeros to shorter URLs.
+
+The model has these steps: embedding of size 32, 128 filters with kernel size 5, ReLU, max pooling, dropout 0.3 and one linear layer. It has 23,073 parameters. Training stopped after epoch 8. The best epoch was 6, so I kept that model. Fig.~\ref{fig:cnn} shows the training (A-1.3).
+
+\begin{figure}[H]\centering\includegraphics[width=0.50\linewidth]{figures/p1_cnn_curves.png}
 \caption{Learning curves of the CNN}\label{fig:cnn}\end{figure}
 
 \begin{table}[H]\centering\small
@@ -119,10 +116,9 @@ CNN & 0.412 & 0.9994 & 0.9981 & 0.9993 & 0.9969 & 0.055\% & 0.1 MB\\\bottomrule
 \end{tabular}
 \end{table}
 
-\textbf{Mistakes.} The CNN missed 46 phishing URLs and flagged 11 legitimate ones. Table~\ref{tab:errors} shows five of each.
-All 46 missed URLs start with \texttt{https://www.} and have no path. So they look exactly like the safe class.
-The 11 false alarms have the correct safe format too, but the names are unusual: digits, short codes or a rare ending such as
-\texttt{.xyz}. Four of the five scores are below 0.6, so the CNN was not sure.
+I chose the threshold on validation data. I took the threshold with the best F1. Table~\ref{tab:urltest} shows the test results. The CNN and the baseline are almost the same. PR-AUC is 0.9994 for the CNN and 0.9995 for the baseline.
+
+The CNN missed 46 phishing URLs. It also flagged 11 safe URLs (Fig.~\ref{fig:cm}). Table~\ref{tab:errors} shows five of each. All 46 missed URLs start with \texttt{https://www.} and have no path. They look like safe URLs. The 11 false alarms also have the safe form, but many have strange names. For example, they have digits, short codes or a rare ending like \texttt{.xyz}.
 
 \begin{table}[H]\centering\small
 \caption{Five missed phishing URLs and five false alarms (random sample, seed 42)}\label{tab:errors}
@@ -137,7 +133,8 @@ Missed phishing & Score & False alarm & Score\\\midrule
 \end{table}
 
 \subsection{Red team}
-The ten red-team URLs use made-up domains. Nobody opened them. All ten fooled the CNN (Table~\ref{tab:red}, A-1.4).
+
+I tested ten URLs with made-up domains. Nobody opened them. Five are phishing URLs that try to look safe. Five are normal URLs that can give a false alarm. I used a safe form, a brand name in a subdomain, look-alike characters and a long path. All ten fooled the CNN. Table~\ref{tab:red} shows the scores (A-1.4).
 
 \begin{table}[H]\centering\small
 \caption{Red-team URLs at the validation threshold 0.412}\label{tab:red}
@@ -158,8 +155,7 @@ URL & Technique & Score & Fooled\\\midrule
 \end{tabular}
 \end{table}
 
-Ten URLs are a small test. So I also changed the format of all validation URLs (Table~\ref{tab:attack}). One extra slash is enough
-to flag every safe URL. When phishing URLs get the safe format, the CNN finds only about one in four.
+Ten URLs are not many. So I also changed the form of all validation URLs. Table~\ref{tab:attack} shows the result. I added one slash to each safe URL, and the CNN flagged all of them. Then I gave phishing URLs the safe form. The CNN found only about 27\% of them.
 
 \begin{table}[H]\centering\small
 \caption{The same weakness on the validation split}\label{tab:attack}
@@ -174,31 +170,29 @@ Phishing (15,094) & none & 99.6\%\\
 \end{tabular}
 \end{table}
 
-The weakness is the format shortcut. The CNN checks if the URL looks like \texttt{https://www.name.com}. It does not check
-if the brand name or the words are suspicious. To fix it, I would train on real safe links that have paths, and remove the format hints
-from all URLs.
+The weak point is the form of the URL. The CNN checks if a URL looks like \texttt{https://www.name.com}. It does not check if the words are dangerous. To fix it, I need safe links with real paths in the train data. I also need to remove \texttt{https://} and \texttt{www.} from all URLs.
 
 \subsection{Questions}
-\q{Why split by domain and not by URL?} One phishing domain can have many URLs. For example, \texttt{ipfs.io} has more than one thousand.
-If its URLs are in train and test, the model can remember the domain. Then the test score is too high.
 
-\q{Which shortcut did I find, and what does the format check say?} The shortcut is \texttt{https://www.} with no path. Without the format hints
-the baseline is much worse. So a big part of the high score comes from how the dataset was collected, not from phishing.
+\q{Why split by domain and not by URL?} One domain can have many URLs. For example, \texttt{ipfs.io} has more than 1,000 URLs in this dataset. If they are in both train and test, the model can remember the domain. Then the test score is too high.
 
-\q{What does kernel size 5 see, and why global max pooling?} Each filter sees five characters in a row, for example \texttt{login}
-or \texttt{//www}. Max pooling keeps the strongest answer of each filter. So the model knows that a pattern is in the URL, but not where.
-It also turns every URL into a vector of the same size.
+\q{Which shortcut did I find, and what does the format check say?} The shortcut is \texttt{https://www.} with no path. Without this help the baseline is much worse. So a big part of the high score comes from how the dataset was made. It does not come from real phishing signs.
 
-\q{Is the CNN worth it?} Not on this data. The CNN finds five more phishing URLs and has one more false alarm.
-Its PR-AUC is a little lower. The CNN file is much smaller, but the baseline is easier to explain.
+\q{What does kernel size 5 see, and why global max pooling?} One filter sees 5 characters at a time, for example \texttt{login}. Max pooling keeps the strongest signal of each filter. So the model knows that a pattern is there. It does not know where it is. After pooling every URL has the same size.
 
-\q{Can a real attacker control these features?} Yes. The attacker chooses the domain, the subdomain and the path. An HTTPS certificate is free.
-So all five evasions are easy and cheap in real life.
+\q{Is the CNN worth it?} Not on this data. The CNN found 5 more phishing URLs, but it had 1 more false alarm. PR-AUC is a little lower. The CNN file is smaller, but the baseline is easier to explain.
+
+\q{Can a real attacker control these features?} Yes. The attacker chooses the domain, the subdomain and the path. HTTPS is free. So these tricks are easy and cheap.
 
 \section{The silent cluster}
+
 \subsection{Data and split}
-I used the HDFS logs from Loghub \cite{loghub,xu}. From 575,061 blocks I took a stratified sample of 150,000 blocks.
-Table~\ref{tab:hdfs} describes it (A-2.1). Some anomalies are very short, because the block stopped early. No normal block has fewer than 13 events.
+
+I used the HDFS logs from Loghub \cite{loghub,xu}. The full data has 575,061 blocks. I took a random sample of 150,000 blocks. The share of anomalies stayed the same, 2.9\%. A usual block has 19 events. 95\% of blocks have 28 events or fewer. The longest block has 298 events. There are 29 different events (Table~\ref{tab:hdfs}, A-2.1).
+
+Some bad blocks are very short, because the work stopped early. Every normal block has 13 events or more.
+
+I split the blocks into 70\% train, 15\% validation and 15\% test. The parts share 0 blocks. But many blocks have the same sequence of events. In the test data, 21,612 blocks have a sequence that is also in train. I call them seen. Only 888 blocks have a new sequence. I call them unseen (Table~\ref{tab:seen}). I show the results for unseen blocks separately.
 
 \begin{table}[H]\centering\small
 \begin{minipage}[t]{0.44\linewidth}\centering
@@ -224,19 +218,17 @@ All & 22,500 & 659 & 2.9\%\\\bottomrule
 \end{minipage}
 \end{table}
 
-I split 70/15/15 by block and kept the share of anomalies. The splits share 0 blocks. But 96\% of the test blocks have
-a sequence that is also in train (Table~\ref{tab:seen}). So I report the unseen blocks separately.
-
 \subsection{Count baseline}
-The baseline counts how many times each event happens in a block. Then it uses logistic regression. It does not know the order.
+
+The baseline counts each event in a block. For example, E5 happens 3 times. Then logistic regression uses these numbers. The baseline does not know the order of events.
 
 \subsection{LSTM}
-The LSTM reads the events in order. I chose L = 50 and keep the first 50 events. The 95th percentile is 28, but L = 28 would cut
-14\% of the anomalies. With L = 50 only 0.1\% of the anomalies are cut. One block gives one sequence, so it stays in one split.
-The model has an embedding of size 16, one LSTM layer with 64 hidden units and one linear layer. It has 21,537 parameters.
-The best epoch was 7 (Fig.~\ref{fig:rnn}, A-2.3).
 
-\begin{figure}[H]\centering\includegraphics[width=0.66\linewidth]{figures/p2_rnn_curves.png}
+The LSTM reads the events one by one, in order. I chose L = 50. If a block is longer, I keep the first 50 events. The 95th percentile is 28, but L = 28 cuts 14\% of the bad blocks. L = 50 cuts only 0.1\% of them. One block is one sequence, so it is always in one part of the data.
+
+The model has an embedding of size 16, one LSTM layer with 64 units and one linear layer. It has 21,537 parameters. The best epoch was 7. Fig.~\ref{fig:rnn} shows the training (A-2.3). I chose the threshold on validation data, with the best F1.
+
+\begin{figure}[H]\centering\includegraphics[width=0.50\linewidth]{figures/p2_rnn_curves.png}
 \caption{Learning curves of the LSTM}\label{fig:rnn}\end{figure}
 
 \begin{table}[H]\centering\small
@@ -251,38 +243,36 @@ LSTM, events shuffled & all & 0.122 & 0.130 & 0.680 & 26.5\%\\\bottomrule
 \end{tabular}
 \end{table}
 
-The LSTM has better PR-AUC and about half of the false alarms. The baseline finds a few more anomalies. Both models are weaker on unseen sequences.
+Table~\ref{tab:logtest} shows the test results. On all blocks PR-AUC is 0.993 for the LSTM and 0.964 for the baseline. On unseen blocks it is 0.970 and 0.903. The LSTM has about half of the false alarms. The baseline finds a few more bad blocks. Both models are weaker on unseen blocks.
+
+Then I did the order test. I mixed the events inside each block. The counts stayed the same. PR-AUC went down from 0.993 to 0.122.
 
 \subsection{Three explained blocks (A-2.4)}
-\textbf{Found, short block} (\texttt{blk\_1832888410618790020}, score 1.00). The sequence is E5 E22 E5 E7. E7 means that writing the block gave an exception.
-No normal block in train has E7. The block also stops after four events, so it was never saved correctly.
 
-\textbf{Found, usual length} (\texttt{blk\_6771035469224420488}, score 1.00). The block is written and saved three times, and then deleted. This is normal.
-But near the end there is E20, an unexpected error during deletion. Only 0.04\% of normal blocks have it.
+\textbf{Found, short block} (\texttt{blk\_1832888410618790020}, score 1.00). This block has only four events: E5 E22 E5 E7. E7 means there was an error when the system wrote the block. No normal block in train has E7. The block also stopped very early.
 
-\textbf{Missed} (\texttt{blk\_7200427090678309568}, score 0.05). All three copies are received and saved. There is no error event.
-Two events are rare, E25 and E18. They mean that the system copies the block to another machine. Some normal blocks have them too.
-So this block looks almost normal, and its sequence was not in train.
+\textbf{Found, usual length} (\texttt{blk\_6771035469224420488}, score 1.00). The system wrote this block, saved three copies and then deleted it. This is normal. But near the end there is E20. It means an unexpected error when the system deleted the block. Only 0.04\% of normal blocks have E20.
+
+\textbf{Missed} (\texttt{blk\_7200427090678309568}, score 0.05). The system saved all three copies of this block. There is no error event. Two events are rare: E25 and E18. They mean that the system copied the block to another machine. Some normal blocks also have them. So the block looks almost normal, and the model missed it.
 
 \subsection{Questions}
-\q{Why keep repeated sequences here?} In Assignment 1 a copy was an error in the data. Here each block is a real, different block.
-Most healthy blocks do the same steps, so their sequences are the same. If I delete them, the data no longer looks like the real cluster.
-But the model can remember a seen sequence. The unseen blocks show if it can also work on something new.
 
-\q{Does the LSTM use the order of events?} Yes. After shuffling, the counts are the same, but PR-AUC falls from 0.993 to 0.122.
-The shuffled blocks also look strange to the model, so this test is very hard. The baseline has 0.964 without any order.
-So counts already give most of the signal, and the order adds the last part.
+\q{Why keep repeated sequences here?} In Assignment 1 a copy was a problem in the data. Here every block is a real and different block. Healthy blocks do the same steps, so their sequences are the same. If I delete them, the data does not look like the real system. But the model can remember seen sequences. So I also check unseen blocks separately.
 
-\q{What goes wrong without \texttt{pack\_padded\_sequence}?} Most blocks have about 19 events, and the rest up to 50 is padding. Without packing, the LSTM
-also reads about 30 zeros. Then its last hidden state comes after the padding, not after the last real event. It can forget
-the important events, and the score can depend on the padding length.
+\q{Does the LSTM use the order of events?} Yes. In the order test only the order changed, and the score went down a lot. But mixed blocks look very strange to the model, so this test is hard. The baseline has 0.964 without the order. So the counts are already very useful. The order makes the result better.
+
+\q{What goes wrong without \texttt{pack\_padded\_sequence}?} A usual block has 19 events. The other places up to 50 are zeros. Without packing, the LSTM also reads about 30 zeros after the real events. It can forget the important events. The score can also change because of the number of zeros.
 
 \section{The handover}
+
 \subsection{Prediction tool}
-\texttt{predict.py} reads a CSV with a column \texttt{url} or \texttt{events}. It loads the saved model and threshold and adds a score and an alert.
-On the red-team file it gave 5 alerts, all for normal URLs. On 20 random test blocks it gave 0 alerts, and all 20 blocks are normal (A-3.1).
+
+\texttt{predict.py} is a small tool. It reads a CSV file with URLs or events. It loads the saved model and the threshold. Then it adds two columns: score and alert.
+
+I ran it on the ten red-team URLs. It gave 5 alerts, and all 5 were for normal URLs. I also ran it on 20 random test blocks. It gave 0 alerts. All 20 blocks are normal, so this is correct (A-3.1).
 
 \subsection{Forecast and CISO brief}
+
 \begin{table}[H]\centering\small
 \caption{Forecast for new data. The numbers come from test recall and FPR.}\label{tab:forecast}
 \begin{tabular}{lrrr}\toprule
@@ -294,40 +284,30 @@ Log blocks, all sequences new & 0.97 & 2,331 & 135\\\bottomrule
 \end{tabular}
 \end{table}
 
-For URLs from the same dataset I expect the test result, because the test domains were also new to the model.
-But this holds only if the safe URLs have the same format. If normal links have a path or no \texttt{www.}, I expect almost all of them to be flagged,
-as in Table~\ref{tab:attack}. For new log blocks from the same cluster I expect the result on all test blocks. The last row is the bad case,
-where every sequence is new.
+Table~\ref{tab:forecast} shows what I expect on new data. I used recall and FPR from the test data. For new URLs from the same dataset I expect PR-AUC of about 0.999. I expect about 4,230 alerts per 10,000 URLs, because 42\% of them are phishing. The test domains were also new for the model, so this is a fair forecast. But this is true only if safe URLs have the same form. If safe links have a path or no \texttt{www.}, I expect almost all of them to be flagged.
+
+For new log blocks I expect PR-AUC of about 0.99 and about 294 alerts per 10,000 blocks. If all sequences are new, I expect about 0.97.
 
 \textbf{CISO brief}
-\begin{quote}
-%BRIEF
-Deploy the log detector now, as an alert tool for the infrastructure team. It found 98\% of the bad blocks in our test.
-Expect about 294 alerts for every 10,000 blocks, and about 6 of them will be false. A person should check each alert.
+\begin{quote}\small
+Please use the log model now. It should help the team, and a person should check each alert. In our test it found 98\% of the bad blocks. For every 10,000 blocks, expect about 294 alerts. About 6 of them will be false.
 
-Do not use the URL detector to block mail yet. Our test shows about 5 false alarms per 10,000 emails, but only for links to simple home pages.
-The model learned the format of a link, not the signs of phishing. In our experiment, one extra slash made it flag every safe link.
-So real false alarms could be thousands per 10,000. An attacker can also hide by using the safe format.
+Please do not use the URL model to block emails yet. In our test it gave about 5 false alarms per 10,000 emails. But the safe links in the test were very simple. The model learned how a link looks. It did not learn real signs of phishing. One extra slash is enough for a false alarm. So real mail can give thousands of false alarms.
 
-Next step: collect safe links from our own mail, with real paths, and train the URL detector again. Then test it in silent mode for two weeks.
-%END
+The next step is to collect safe links from our own emails and train the URL model again.
 \end{quote}
 
-\q{Why could the detectors be worse on real traffic, even with a correct split?} A correct split only removes copies between train and test. Both parts still come
-from the same collection. Real mail has other link formats, new brands and attackers who change their methods. A real cluster gets new software
-and new log events, and the LSTM sees them only as unknown. The share of attacks is also different, so precision changes.
+\q{Why could the detectors be worse on real traffic, even with a correct split?} A correct split only stops copies between train and test. Both parts still come from the same dataset. Real links have other forms. Attackers change their tricks. New software can write new events, and the LSTM does not know them. The share of attacks can also be different.
 
 \section*{Discussion, limitations and conclusion}
-The two cases teach the same lesson. A high score is not enough. The CNN has a PR-AUC of 0.999, but a simple format rule is almost as good, and a slash breaks the model.
-The LSTM has a lower score, but I trust it more, because it also works on unseen sequences and uses the order of events.
 
-There are limits. I trained each model with one seed, so small differences between models are not proof. There are only 888 unseen test blocks.
-Some sites are in two splits with and without \texttt{www.} The HDFS data comes from one old cluster. I only suggest the red-team fix. I did not train it.
-I ran the final notebooks again to add one more validation check. The settings were the same and the test results did not change.
+Both parts teach one lesson. A high score is not enough. The CNN has PR-AUC of 0.999, but one simple rule is almost as good. One slash breaks the CNN. The LSTM has a lower score, but I trust it more. It works on new sequences and uses the order of events.
 
-In conclusion, the log detector is ready to help people. The URL detector first needs better data.
+My work has limits. I used only one seed, so small differences are not proof. There are only 888 unseen test blocks. Some sites are in two parts of the data, with and without \texttt{www.} The log data comes from one old system. I only suggest a fix for the CNN. I did not train it. I ran the final notebooks again to add one validation check. The settings and the test results did not change.
 
-\begin{thebibliography}{9}\small
+The log model is ready to help people. The URL model needs better data first.
+
+\begin{thebibliography}{9}\footnotesize\setlength{\itemsep}{0pt}
 \bibitem{phiusiil} A. Prasad and S. Chandra, ``PhiUSIIL: A diverse security profile empowered phishing URL detection framework based on similarity index and incremental learning,'' \textit{Computers \& Security}, vol. 136, 103545, 2024.
 \bibitem{loghub} J. Zhu, S. He, P. He, J. Liu and M. R. Lyu, ``Loghub: A large collection of system log datasets for AI-driven log analytics,'' in \textit{Proc. ISSRE}, 2023.
 \bibitem{xu} W. Xu, L. Huang, A. Fox, D. Patterson and M. I. Jordan, ``Detecting large-scale system problems by mining console logs,'' in \textit{Proc. SOSP}, 2009.
@@ -382,9 +362,9 @@ Part & What AI was used for\\\midrule
 2.1 to 2.4 & AI wrote the notebook code: sample, split, baseline, LSTM, order test and block explanations.\\
 3.1 to 3.2 & AI wrote \texttt{predict.py}, the forecast table and a draft of the CISO brief.\\
 Runs & AI downloaded the public datasets and ran the notebooks on a cloud computer.\\
-Report & AI drafted the text from the notebook results and captured the notebook cells for Appendix A.\\\bottomrule
+Report & AI wrote the report text in simple English from the notebook results. It also captured the notebook cells for Appendix A.\\\bottomrule
 \end{tabularx}
 \end{table}
 
-\textbf{My part.} I gave the AI the assignment brief and approved the dataset download.
+\textbf{My part.} I gave the AI the assignment brief and approved the dataset download. I asked for easier words in the report.
 \end{document}
