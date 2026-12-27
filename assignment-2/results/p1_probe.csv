@@ -1,0 +1,6 @@
+url,changed,score,alert
+https://www.nomad-chess-school.org,nothing,0.008194616,0
+http://www.nomad-chess-school.org,"http, not https",0.99999964,1
+https://nomad-chess-school.org,no www.,0.9999825,1
+https://www.nomad-chess-school.org/,slash at the end,0.9999893,1
+https://www.nomad-chess-school.org/lessons/2026/winter-camp,long path,1.0,1

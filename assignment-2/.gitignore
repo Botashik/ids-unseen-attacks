@@ -1,0 +1,7 @@
+data/
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+.DS_Store
+# The trained models are small and are part of the submission
+!models/*.pt
