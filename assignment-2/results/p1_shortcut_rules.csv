@@ -1,5 +1,0 @@
-rule: phishing if ...,accuracy,precision,recall
-no https://,0.7914,1.0,0.5126
-no www.,0.8225,1.0,0.5855
-has a path,0.6935,1.0,0.2841
-no https:// or no www. or has a path,0.9956,1.0,0.9897

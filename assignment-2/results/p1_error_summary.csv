@@ -1,5 +1,0 @@
-,count,share_https,share_www,share_with_path,median_length
-missed phishing,46.0,1.0,1.0,0.0,30.0
-caught phishing,14779.0,0.479,0.426,0.264,34.0
-false alarms,11.0,1.0,1.0,0.0,28.0
-correct legitimate,20127.0,1.0,1.0,0.0,27.0
