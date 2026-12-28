@@ -1,0 +1,7 @@
+class,version,URLs,flagged
+safe,original,20286,0.0002957704821058858
+safe,slash at the end,20286,1.0
+safe,no www.,20286,0.9998521147589471
+safe,short path /about,20286,1.0
+phishing,original,15094,0.9957599045978535
+phishing,https://www. + domain only,15094,0.2717636146813303
