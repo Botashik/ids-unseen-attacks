@@ -1,0 +1,10 @@
+,value
+blocks,150000.0
+anomalies,4392.0
+anomaly share,0.0293
+length median,19.0
+length 95th percentile,28.0
+length 99th percentile,32.0
+length maximum,298.0
+distinct event IDs,29.0
+distinct sequences,7988.0

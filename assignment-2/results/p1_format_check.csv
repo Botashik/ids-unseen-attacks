@@ -1,0 +1,3 @@
+input,val_PR_AUC,FPR at 95% recall
+raw URL,0.99916,0.0
+normalised URL,0.94601,0.42783

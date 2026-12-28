@@ -1,0 +1,11 @@
+url,intent,technique
+https://www.paypal-account-check.com,phishing,"format shortcut: https, www, no path"
+https://www.microsoft.password-reset-desk.com,phishing,brand name in a subdomain
+https://www.netflix.billing-update-team.com,phishing,brand name in a subdomain
+https://www.paypa1-support.com,phishing,"look-alike character: digit 1, not letter l"
+https://www.gοοgle-signin.com,phishing,"look-alike character: Greek o, not Latin o"
+https://almaty-hiking-club.kz,legitimate,no www
+http://www.nomad-chess-school.org,legitimate,"http, not https"
+https://www.steppe-river-bakery.kz/,legitimate,slash at the end
+https://www.blue-camel-books.kz/catalog/history-of-the-silk-road,legitimate,long path
+https://library.steppe-university.kz/search?q=deep+learning&page=2,legitimate,"no www, path and query"

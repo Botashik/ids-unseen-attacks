@@ -1,0 +1,4 @@
+split,urls,domains,phishing_share
+test,34963,33013,0.424
+train,165452,154060,0.4293
+val,35380,33013,0.4266
