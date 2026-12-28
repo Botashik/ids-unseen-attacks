@@ -10,7 +10,7 @@ Tool: **Claude (Anthropic), model Claude Opus 5.6**, in Claude Code on claude.ai
 | 2.1 to 2.4 | Wrote the notebook code: sample, split, count baseline, LSTM, order test, block explanations |
 | 3.1 to 3.2 | Wrote `predict.py`, the forecast table and a draft of the CISO brief |
 | Runs | Downloaded the public datasets and ran the notebooks on a cloud computer |
-| Report | Wrote the text in simple English from the notebook results, in the style of my Assignment 1 report, and captured the notebook cells for Appendix A |
+| Report | Wrote the text in short, simple English from the notebook results, in the style of my Assignment 1 report, and captured the notebook cells for Appendix A |
 
 **What I did**
 - Gave the AI the assignment brief and approved the dataset download.
